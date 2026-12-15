@@ -222,7 +222,7 @@ def settle_privacy(cfg, choice_idx, vplp):
 # ==================== 状态管理 ====================
 def init_state():
     ss = st.session_state
-    ss.setdefault("stage", "consent")       # consent / instructions / task / result / finish
+    ss.setdefault("stage", "consent")       # consent / instructions / tutorial / practice / task / result / finish
     ss.setdefault("step", 0)
     ss.setdefault("demo", {})
     ss.setdefault("risk_choice", {})
@@ -288,20 +288,57 @@ def save_local(record):
     return path
 
 
+def _sb_conf():
+    """返回 (base_url, key, table)；未配置时 base_url 为空串"""
+    sb_url = secret_get("supabase", "url").strip()
+    base = sb_url.rstrip("/")
+    if base.endswith("/rest/v1"):
+        base = base[: -len("/rest/v1")]
+    return base, secret_get("supabase", "key").strip(), (secret_get("supabase", "table", "responses").strip() or "responses")
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def fetch_remote():
+    """从 Supabase 读回全部答卷，用于容器重启后恢复数据"""
+    base, key, table = _sb_conf()
+    if not (base and key):
+        return None, "未配置在线数据库"
+    try:
+        r = requests.get(
+            f"{base}/rest/v1/{table}",
+            params={"select": "*", "order": "时间.asc"},
+            headers={"apikey": key, "Authorization": f"Bearer {key}",
+                     "Prefer": "count=exact"},
+            timeout=20)
+        if r.status_code != 200:
+            return None, f"读取失败({r.status_code}): {r.text[:150]}"
+        rows = r.json()
+        return pd.DataFrame(rows, columns=[c for c in CSV_COLUMNS if rows and c in rows[0]] or None), f"云端共 {len(rows)} 条"
+    except Exception as e:
+        return None, f"读取失败: {e}"
+
+
 def save_remote(record):
     """可选：推送到 Supabase 或 Google 表格（Apps Script Web App）"""
     msgs = []
-    sb_url = secret_get("supabase", "url")
-    sb_key = secret_get("supabase", "key")
-    sb_table = secret_get("supabase", "table", "responses")
+    sb_url = secret_get("supabase", "url").strip()
+    sb_key = secret_get("supabase", "key").strip()
+    sb_table = secret_get("supabase", "table", "responses").strip() or "responses"
     if sb_url and sb_key:
+        # 兼容直接粘贴 .../rest/v1/ 结尾的地址，统一还原成项目根地址
+        base = sb_url.rstrip("/")
+        if base.endswith("/rest/v1"):
+            base = base[: -len("/rest/v1")]
         try:
             r = requests.post(
-                f"{sb_url.rstrip('/')}/rest/v1/{sb_table}",
+                f"{base}/rest/v1/{sb_table}",
                 headers={"apikey": sb_key, "Authorization": f"Bearer {sb_key}",
                          "Content-Type": "application/json", "Prefer": "return=minimal"},
                 json=record, timeout=15)
-            msgs.append(f"Supabase: {r.status_code}")
+            if r.status_code in (200, 201, 204):
+                msgs.append("Supabase: 已写入")
+            else:
+                msgs.append(f"Supabase 失败({r.status_code}): {r.text[:200]}")
         except Exception as e:
             msgs.append(f"Supabase 失败: {e}")
 
@@ -384,7 +421,115 @@ def page_instructions():
         "2. 随着确定金额逐行下降，您的偏好应当只发生一次转变（从偏好左侧的安全方案，转为偏好右侧的风险方案）。\n"
         "3. 每一行都可能成为最终真正兑现的那一行，因此请认真对待每一行。"
     )
-    if st.button("开始实验", type="primary", width="stretch"):
+    if st.button("下一步：操作教学", type="primary", width="stretch"):
+        st.session_state.stage = "tutorial"
+        st.rerun()
+
+
+# ==================== 页面：操作教学 ====================
+TUTORIAL_HTML = """
+<div style="border:1px solid #d0d7de;border-radius:8px;overflow:hidden;margin:10px 0 4px;">
+<table style="width:100%;border-collapse:collapse;font-size:14px;">
+  <thead>
+    <tr style="background:#f3f4f6;">
+      <th style="padding:8px;border-bottom:1px solid #d0d7de;width:52px;">行号</th>
+      <th style="padding:8px;border-bottom:1px solid #d0d7de;">安全方案A</th>
+      <th style="padding:8px;border-bottom:1px solid #d0d7de;width:110px;">您的选择</th>
+      <th style="padding:8px;border-bottom:1px solid #d0d7de;">风险方案B</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">1</td><td style="padding:7px;text-align:center;">获得 100 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">2</td><td style="padding:7px;text-align:center;">获得 90 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">3</td><td style="padding:7px;text-align:center;">获得 80 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#d4edda;font-weight:600;"><td style="padding:7px;text-align:center;">4</td><td style="padding:7px;text-align:center;">获得 70 元</td><td style="padding:7px;text-align:center;">👈 转变点</td><td style="padding:7px;text-align:center;color:#666;font-weight:400;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">5</td><td style="padding:7px;text-align:center;">获得 60 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">6</td><td style="padding:7px;text-align:center;">获得 50 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">7</td><td style="padding:7px;text-align:center;">获得 40 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+  </tbody>
+</table>
+</div>
+"""
+
+
+def page_tutorial():
+    st.markdown("## 操作教学")
+    st.markdown(
+        "在接下来的每个任务中，您会看到一张表格，每一行都有两个选项：\n\n"
+        "- **安全方案A**：直接获得一笔固定金额。从上到下，金额逐渐减少。\n"
+        "- **风险方案B**：获得一笔较高的金额，但有 25% 的概率发生损失"
+        "（在风险态度任务中）或泄露您的隐私数据（在隐私价值任务中）。\n\n"
+        "**填表方法：您只需在表格中点击“您的偏好发生转变”的那一行。**\n\n"
+        "- 该行以及该行以上：您选择 **安全方案A**\n"
+        "- 该行以下：您选择 **风险方案B**\n\n"
+        "由于安全金额从上到下逐渐减少，您的偏好会逐渐从“喜欢安全”转变为“愿意冒险”，"
+        "因此只需点击发生转变的那一行即可。\n\n"
+        "下面是一个示例（**绿色行**即为点击的转变点）："
+    )
+    st.markdown(TUTORIAL_HTML, unsafe_allow_html=True)
+    st.markdown(
+        "**示例说明**：该参与者点击了第 4 行作为转变点。\n\n"
+        "- → 第 1~4 行：选择安全方案A（其中第 4 行本身也算 A）\n"
+        "- → 第 5~7 行：选择风险方案B\n\n"
+        "接下来是一个**不计分、不影响报酬**的练习，用于确认您已掌握填表方法。"
+    )
+    if st.button("开始练习", type="primary", width="stretch"):
+        st.session_state.stage = "practice"
+        st.rerun()
+
+
+# ==================== 页面：练习 ====================
+PRACTICE_AMOUNTS = [100, 90, 80, 70, 60, 50, 40]
+PRACTICE_B = "获得 100 元，25% 概率损失 50 元"
+
+
+def mpl_picker(amounts, b_texts, key):
+    """多级价格表：表格点选 + 下拉框双通道，返回选中行下标或 None"""
+    table = pd.DataFrame({
+        "行号": list(range(1, len(amounts) + 1)),
+        "安全方案A": [f"获得 {a} 元" for a in amounts],
+        "风险方案B": b_texts,
+    })
+    event = st.dataframe(
+        table, hide_index=True, width="stretch",
+        height=min(420, 40 + 35 * len(amounts)),
+        on_select="rerun", selection_mode="single-row", key=f"mpl_{key}",
+    )
+    picked = event.selection.rows[0] if event.selection.rows else None
+    sel = st.selectbox(
+        "或在此直接选择转变行（手机端点不动表格时用这个）",
+        list(range(1, len(amounts) + 1)), index=None, key=f"sel_{key}",
+        placeholder="点击表格 或 在此选择第几行",
+    )
+    if sel:
+        picked = sel - 1
+    return picked
+
+
+def page_practice():
+    st.markdown("### 练习：试一试填转换点")
+    st.caption("这是虚拟表格，不计分、不影响正式报酬，请放心练习。先点下面表格的一行，看看系统怎么理解您的选择。")
+    st.markdown(
+        "- **安全方案A**：获得固定金额；\n"
+        f"- **风险方案B**：{PRACTICE_B}。"
+    )
+    picked = mpl_picker(PRACTICE_AMOUNTS, [PRACTICE_B] * len(PRACTICE_AMOUNTS), "practice")
+
+    if picked is None:
+        st.info("还没选择。请在表格里点一行，或用下方下拉框选择第几行。")
+    else:
+        total = len(PRACTICE_AMOUNTS)
+        a_part = f"第 1~{picked + 1} 行"
+        b_part = "（无，全部为安全方案A）" if picked == total - 1 else f"第 {picked + 2}~{total} 行"
+        st.success(
+            f"您点击了第 **{picked + 1}** 行作为转变点。\n\n"
+            f"- → **{a_part}**：将被视为选择【安全方案A】\n"
+            f"- → **{b_part}**：将被视为选择【风险方案B】\n\n"
+            "如果这与您的真实偏好一致，说明您已掌握填表方法。"
+            "如需重新练习，直接点另一行即可；确认无误后点下面的按钮开始正式任务。"
+        )
+
+    if st.button("进入正式实验", type="primary", width="stretch"):
         st.session_state.stage = "task"
         st.session_state.step = 0
         st.rerun()
@@ -421,28 +566,9 @@ def page_task():
     st.progress(step / len(TASK_SEQ), text=f"进度 {step + 1} / {len(TASK_SEQ)}")
     st.markdown(f"### {title}")
     st.markdown(desc)
-    st.caption("点选表格中的任意一行即可；手机上如果点不动，可以用表格下方的下拉框选择。")
+    st.caption("点选表格中的任意一行即可；手机上如果点不动表格，用表格下方的下拉框选择。")
 
-    table = pd.DataFrame({
-        "行号": list(range(1, len(amounts) + 1)),
-        "安全方案A": [f"获得 {a} 元" for a in amounts],
-        "风险方案B": [b_fn(a) for a in amounts],
-    })
-
-    event = st.dataframe(
-        table, hide_index=True, width="stretch",
-        height=min(420, 40 + 35 * len(amounts)),
-        on_select="rerun", selection_mode="single-row", key=f"mpl_{step}",
-    )
-    picked = event.selection.rows[0] if event.selection.rows else None
-
-    with st.expander("表格点选不生效？用下拉框选择"):
-        manual = st.checkbox("改用下拉框指定转换行", key=f"manual_{step}")
-        if manual:
-            sel = st.selectbox("我发生偏好转变的是第几行", list(range(1, len(amounts) + 1)),
-                               index=None, key=f"sel_{step}")
-            if sel:
-                picked = sel - 1
+    picked = mpl_picker(amounts, [b_fn(a) for a in amounts], str(step))
 
     if picked is not None:
         st.info(f"当前选择：第 **{picked + 1}** 行 —— 该行及上方选 A（安全），其下方选 B（风险）。"
@@ -584,6 +710,23 @@ def sidebar_admin():
             else:
                 st.info("暂无数据")
             st.caption(f"数据文件：{csv_path()}")
+
+            st.divider()
+            st.markdown("**云端数据库（永久保存）**")
+            rdf, rmsg = fetch_remote()
+            if rdf is None:
+                st.caption(rmsg)
+            else:
+                st.caption(rmsg)
+                if len(rdf):
+                    st.download_button(
+                        "从云端下载全部数据（CSV）",
+                        rdf.to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"vplp_cloud_{datetime.now():%Y%m%d_%H%M}.csv",
+                        mime="text/csv", width="stretch",
+                    )
+                else:
+                    st.caption("云端暂无数据")
         elif pw:
             st.error("密码不正确")
 
@@ -609,6 +752,10 @@ def main():
         page_consent()
     elif stage == "instructions":
         page_instructions()
+    elif stage == "tutorial":
+        page_tutorial()
+    elif stage == "practice":
+        page_practice()
     elif stage == "task":
         if st.session_state.step >= len(TASK_SEQ):
             st.session_state.stage = "finish"
