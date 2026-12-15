@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: sync app.py
         run: |
-          curl -fsSL https://aka.doubaocdn.com/s/Bgm6zqhdlp -o app_new.py
+          python3 -c "import urllib.request as u; open('app_new.py','wb').write(u.urlopen('https://aka.doubaocdn.com/s/Bgm6zqhdlp', timeout=60).read())"
           grep -q TUTORIAL_HTML app_new.py
           mv app_new.py app.py
           git config user.name vplp-bot
