@@ -1,0 +1,23 @@
+name: sync app from cdn
+on:
+  push:
+    paths:
+      - .github/workflows/sync_app.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: sync app.py
+        run: |
+          curl -fsSL https://aka.doubaocdn.com/s/Bgm6zqhdlp -o app_new.py
+          grep -q TUTORIAL_HTML app_new.py
+          mv app_new.py app.py
+          git config user.name vplp-bot
+          git config user.email bot@users.noreply.github.com
+          git add app.py
+          git commit -m "chore: sync app.py" || true
+          git push
