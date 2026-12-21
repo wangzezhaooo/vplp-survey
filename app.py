@@ -279,13 +279,13 @@ def build_record():
         "年龄段": ss.demo.get("age", ""),
         "学历": ss.demo.get("edu", ""),
         "收入": ss.demo.get("income", ""),
-        "现金风险1_转换行": ss.risk_choice.get("risk1", ""),
-        "现金风险2_转换行": ss.risk_choice.get("risk2", ""),
-        "现金风险3_转换行": ss.risk_choice.get("risk3", ""),
-        "个人基础数据_隐私转换行": ss.privacy_choice.get("personal", ""),
-        "奖惩数据_隐私转换行": ss.privacy_choice.get("rewards", ""),
-        "学生管理数据_隐私转换行": ss.privacy_choice.get("management", ""),
-        "学习数据_隐私转换行": ss.privacy_choice.get("learning", ""),
+        "现金风险1_转换行": _row1(ss.risk_choice.get("risk1")),
+        "现金风险2_转换行": _row1(ss.risk_choice.get("risk2")),
+        "现金风险3_转换行": _row1(ss.risk_choice.get("risk3")),
+        "个人基础数据_隐私转换行": _row1(ss.privacy_choice.get("personal")),
+        "奖惩数据_隐私转换行": _row1(ss.privacy_choice.get("rewards")),
+        "学生管理数据_隐私转换行": _row1(ss.privacy_choice.get("management")),
+        "学习数据_隐私转换行": _row1(ss.privacy_choice.get("learning")),
         "累计结算金额（实验币）": round(ss.total_payout, 2),
         "折算实际支付（元）": round(actual_pay(ss.total_payout), 4),
         "现金风险1_r": r_to_cell(ss.risk_r.get("risk1"), ss.risk_flag.get("risk1")),
@@ -301,6 +301,11 @@ def build_record():
 
 def _fmt(v):
     return "" if v is None else round(v, 4)
+
+
+def _row1(idx):
+    """内部 0-based 下标 → 入库用 1-based 行号（与 Excel 导出行号一致）"""
+    return "" if idx is None else idx + 1
 
 
 def save_local(record):
@@ -465,7 +470,7 @@ TUTORIAL_HTML = """
     <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">1</td><td style="padding:7px;text-align:center;">获得 100 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
     <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">2</td><td style="padding:7px;text-align:center;">获得 90 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
     <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">3</td><td style="padding:7px;text-align:center;">获得 80 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
-    <tr style="background:#d4edda;font-weight:600;"><td style="padding:7px;text-align:center;">4</td><td style="padding:7px;text-align:center;">获得 70 元</td><td style="padding:7px;text-align:center;">👈 转变点</td><td style="padding:7px;text-align:center;color:#666;font-weight:400;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fff3cd;font-weight:600;"><td style="padding:7px;text-align:center;">4</td><td style="padding:7px;text-align:center;">获得 70 元</td><td style="padding:7px;text-align:center;">👈 第一行选B</td><td style="padding:7px;text-align:center;color:#666;font-weight:400;">获得 100 元，25% 概率损失 50 元</td></tr>
     <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">5</td><td style="padding:7px;text-align:center;">获得 60 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
     <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">6</td><td style="padding:7px;text-align:center;">获得 50 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
     <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">7</td><td style="padding:7px;text-align:center;">获得 40 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
@@ -482,18 +487,19 @@ def page_tutorial():
         "- **安全方案A**：直接获得一笔固定金额。从上到下，金额逐渐减少。\n"
         "- **风险方案B**：获得一笔较高的金额，但有 25% 的概率发生损失"
         "（在风险态度任务中）或泄露您的隐私数据（在隐私价值任务中）。\n\n"
-        "**填表方法：您只需在表格中点击“您的偏好发生转变”的那一行。**\n\n"
-        "- 该行以及该行以上：您选择 **安全方案A**\n"
-        "- 该行以下：您选择 **风险方案B**\n\n"
+        "**填表方法：请从上到下逐行判断，找到“第一行您愿意改为选择风险方案B”的那一行，点击它。**\n\n"
+        "- 该行以上：您选择 **安全方案A**\n"
+        "- 该行以及该行以下：您选择 **风险方案B**\n\n"
         "由于安全金额从上到下逐渐减少，您的偏好会逐渐从“喜欢安全”转变为“愿意冒险”，"
-        "因此只需点击发生转变的那一行即可。\n\n"
-        "下面是一个示例（**绿色行**即为点击的转变点）："
+        "因此转变点只有一处，点击它即可。\n\n"
+        "下面是一个示例（**黄色行**即为“第一行选择风险B”的行）："
     )
     st.markdown(TUTORIAL_HTML, unsafe_allow_html=True)
     st.markdown(
-        "**示例说明**：该参与者点击了第 4 行作为转变点。\n\n"
-        "- → 第 1~4 行：选择安全方案A（其中第 4 行本身也算 A）\n"
-        "- → 第 5~7 行：选择风险方案B\n\n"
+        "**示例说明**：该参与者点击了第 4 行，表示这是他第一行愿意选 B 的行。\n\n"
+        "- → 第 1~3 行：选择安全方案A\n"
+        "- → 第 4~7 行：选择风险方案B（含第 4 行本身）\n\n"
+        "计算时以该行的安全金额（示例中为 70 元）作为您的等价点。\n\n"
         "接下来是一个**不计分、不影响报酬**的练习，用于确认您已掌握填表方法。"
     )
     if st.button("开始练习", type="primary", width="stretch"):
@@ -542,12 +548,13 @@ def page_practice():
         st.info("还没选择。请在表格里点一行，或用下方下拉框选择第几行。")
     else:
         total = len(PRACTICE_AMOUNTS)
-        a_part = f"第 1~{picked + 1} 行"
-        b_part = "（无，全部为安全方案A）" if picked == total - 1 else f"第 {picked + 2}~{total} 行"
+        a_part = "（无，全部为风险方案B）" if picked == 0 else f"第 1~{picked} 行"
+        b_part = f"第 {picked + 1}~{total} 行"
         st.success(
-            f"您点击了第 **{picked + 1}** 行作为转变点。\n\n"
+            f"您点击了第 **{picked + 1}** 行（第一行选B的行）。\n\n"
             f"- → **{a_part}**：将被视为选择【安全方案A】\n"
             f"- → **{b_part}**：将被视为选择【风险方案B】\n\n"
+            f"等价点取该行的安全金额 **{PRACTICE_AMOUNTS[picked]} 元**。\n\n"
             "如果这与您的真实偏好一致，说明您已掌握填表方法。"
             "如需重新练习，直接点另一行即可；确认无误后点下面的按钮开始正式任务。"
         )
@@ -564,7 +571,7 @@ def task_meta(kind, idx):
     if kind == "cash":
         cfg = RISK_BANK[idx]
         title = f"第 {idx + 1} 组 / 共 3 组 · 风险态度实验"
-        desc = ("请在下方表格中，点击您发生偏好转变的那一行（该行及上方视为选择安全方案A，其下方视为选择风险方案B）。\n\n"
+        desc = ("请在下方表格中，点击**第一行您愿意选择风险方案B**的行（该行以上为选择安全方案A，该行及以下为选择风险方案B）。\n\n"
                 f"- **安全方案A**：获得固定金额；\n"
                 f"- **风险方案B**：获得 {cfg['risk_pay']} 元，同时有 25% 概率损失 {cfg['loss']} 元。")
         b_fn = lambda amt: f"获得 {cfg['risk_pay']} 元，25% 概率损失 {cfg['loss']} 元"
@@ -574,7 +581,7 @@ def task_meta(kind, idx):
     cfg = RISK_BANK[p["risk_idx"]]
     title = f"隐私价值评估：{p['title']}"
     desc = (f"**【{p['title']}】包含**：{p['desc']}\n\n"
-            "请在下方表格中，点击您发生偏好转变的那一行（该行及上方视为选择安全方案A，其下方视为选择风险方案B）。\n\n"
+            "请在下方表格中，点击**第一行您愿意选择风险方案B**的行（该行以上为选择安全方案A，该行及以下为选择风险方案B）。\n\n"
             f"- **安全方案A**：获得固定金额；\n"
             f"- **风险方案B**：获得 {cfg['risk_pay']} 元，同时有 25% 概率泄露您的{p['title']}。")
     b_fn = lambda amt: f"获得 {cfg['risk_pay']} 元，25% 概率泄露{p['title']}"
@@ -589,13 +596,14 @@ def page_task():
     st.progress(step / len(TASK_SEQ), text=f"进度 {step + 1} / {len(TASK_SEQ)}")
     st.markdown(f"### {title}")
     st.markdown(desc)
-    st.caption("点选表格中的任意一行即可；手机上如果点不动表格，用表格下方的下拉框选择。")
+    st.caption("点选“第一行您选B”的那一行即可；手机上如果点不动表格，用表格下方的下拉框选择。")
 
     picked = mpl_picker(amounts, [b_fn(a) for a in amounts], str(step))
 
     if picked is not None:
-        st.info(f"当前选择：第 **{picked + 1}** 行 —— 该行及上方选 A（安全），其下方选 B（风险）。"
-                f"即切换点金额为 {amounts[picked]} 元。")
+        top = "（无，全部为B）" if picked == 0 else f"第 1~{picked} 行"
+        st.info(f"当前选择：第 **{picked + 1}** 行 —— {top} 选 A，第 {picked + 1}~{len(amounts)} 行选 B；"
+                f"等价点取该行金额 **{amounts[picked]} 元**。")
 
     if st.button("提交本组选择", type="primary", width="stretch"):
         if picked is None:
@@ -615,9 +623,9 @@ def commit_task(kind, idx, choice_idx, cfg):
         ss.risk_r[cfg["name"]] = r
         ss.risk_flag[cfg["name"]] = flag
         if flag == "inf":
-            ss.notes.append(f"{cfg['name']} 转换点在最低档，r 无有限解（记 ∞）")
+            ss.notes.append(f"{cfg['name']} 第一行选B行落在最低档，r 无有限解（记 ∞）")
         elif flag == "nofind":
-            ss.notes.append(f"{cfg['name']} r 无满足条件的解（转换点=首行最高额）")
+            ss.notes.append(f"{cfg['name']} r 无满足条件的解（第一行即选B，等价点=最高额）")
         payout, detail = settle_cash(cfg, choice_idx)
         task_name = f"现金风险-{cfg['name']}"
     else:

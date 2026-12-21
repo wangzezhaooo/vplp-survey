@@ -101,6 +101,8 @@ webhook_url = "https://script.google.com/macros/s/xxxx/exec"
 
 | 项目 | 规则 |
 | --- | --- |
+| 等价点的定义 | **「第一行愿意选风险方案B」那一行的安全金额**（firstB 口径，与原 tkinter 程序、离线 Excel 脚本一致）：该行以上视为 A，该行及以下视为 B |
+| 转换行入库存值 | **1-based 显示行号**（第 1 行记 1），与 Sheet1 导出行号一致，不再存 0-based 下标 |
 | r 的方程 | \(0.75u(H)+0.25u(H/2)=u(w_0)\)，\(u\) 为 CRRA 效用，r=1 走 ln 分支 |
 | r 的求解 | Decimal 二分，起点 [−60, 60]，若右端仍同号则按脚本 guard 逻辑继续外扩（所以 w=355、H=700 的真值 98.7 不会被压成 60） |
 | r 无有限解 | w0 = H/2（等价点落在最低档）→ flag `inf`，表里记 `∞`；w0 = H（首行就选 B）→ flag `nofind`，表里留空 |
