@@ -11,14 +11,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: sync app.py
+      - name: sync files
         run: |
           python3 -c "import urllib.request as u; open('app_new.py','wb').write(u.urlopen('https://aka.doubaocdn.com/s/WtArXtS9ml', timeout=60).read())"
+          python3 -c "import urllib.request as u; open('README_new.md','wb').write(u.urlopen('https://aka.doubaocdn.com/s/IKbYKB7GgW', timeout=60).read())"
           grep -q 'Decimal' app_new.py
           grep -q 'compute_vplp' app_new.py
+          grep -q 'VPLP' README_new.md
           mv app_new.py app.py
+          mv README_new.md README.md
           git config user.name vplp-bot
           git config user.email bot@users.noreply.github.com
-          git add app.py
-          git commit -m "chore: sync app.py (Decimal r/VPLP)" || true
+          git add app.py README.md
+          git commit -m "chore: sync app.py + README (Decimal r/VPLP)" || true
           git push
