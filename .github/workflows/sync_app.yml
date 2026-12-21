@@ -13,16 +13,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: sync files
         run: |
-          python3 -c "import urllib.request as u; open('app_new.py','wb').write(u.urlopen('https://aka.doubaocdn.com/s/aqnUfw309U', timeout=60).read())"
-          python3 -c "import urllib.request as u; open('README_new.md','wb').write(u.urlopen('https://aka.doubaocdn.com/s/lwzUppsHeh', timeout=60).read())"
+          python3 -c "import urllib.request as u; open('app_new.py','wb').write(u.urlopen('https://aka.doubaocdn.com/s/1GhTl98c1Q', timeout=60).read())"
+          python3 -c "import urllib.request as u; open('README_new.md','wb').write(u.urlopen('https://aka.doubaocdn.com/s/JVJ4JIOmOh', timeout=60).read())"
           grep -q 'Decimal' app_new.py
           grep -q 'compute_vplp' app_new.py
-          grep -q 'firstB' README_new.md
-          grep -q '第一行' app_new.py
+          grep -q '_rowidx' app_new.py
+          grep -q '0-based 行号' README_new.md
           mv app_new.py app.py
           mv README_new.md README.md
           git config user.name vplp-bot
           git config user.email bot@users.noreply.github.com
           git add app.py README.md
-          git commit -m "feat: equivalence point = first B row (align Excel)" || true
+          git commit -m "fix: row number 0-based, firstB equivalence point" || true
           git push
