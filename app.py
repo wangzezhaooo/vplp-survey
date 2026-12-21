@@ -7,11 +7,11 @@
   - 数据保存：服务器本地 CSV + 可选在线表格/数据库（Supabase / Google Apps Script）
 """
 
-import math
 import os
 import random
 import time
 from datetime import datetime
+from decimal import Decimal, getcontext
 
 import pandas as pd
 import requests
@@ -94,87 +94,106 @@ def csv_path():
 
 
 # ==================== 数学：CRRA 与 VPLP ====================
-def crra_u(w, r):
-    if abs(r - 1.0) < 1e-8:
-        return math.log(w)
-    return (w ** (1.0 - r) - 1.0) / (1.0 - r)
+# 口径严格对齐离线 Excel 后处理脚本（Decimal 260 位精度二分），保证线上入库的
+# r / VPLP 与用 Excel 复算的结果逐位一致：
+#   · r  ：0.75·u(H) + 0.25·u(H/2) = u(w0)，u 为 CRRA 效用，r=1 走 ln 分支；
+#          二分从 [-60, 60] 起步，若右端仍为同号则按用户脚本的 guard 逻辑继续外扩，
+#          因此 w=355（H=700）这类真值 98.7 的情况不会被压到 60；
+#          w0 = H/2（等价点落在最低档）时方程无有限解，flag 记 "inf"（r 记 ∞）。
+#   · VPLP：0.75·H^(1-r) + 0.25·(H−VPLP)^(1-r) = w0'^(1-r)；
+#          r 无有限解 → 取极限 H−w0'；两题等价点相同 → 恒等解 H−H/2；
+#          b ≤ 0 → 封顶 H。
+# 原 float 版在 |r| 较大时 x^(1-r) 下溢，会返回 None（数据表里表现为空白），
+# 因此这里全部改用 Decimal。
+from decimal import Decimal, getcontext
+
+getcontext().prec = 260
+
+P_SAFE = Decimal("0.75")   # 未发生损失/泄露的概率
+P_LOSS = Decimal("0.25")   # 发生损失/泄露的概率
 
 
-# CRRA 系数的可识别区间。区间须覆盖真实极端值：历史 405 份数据里 r 落在
-# -12.28 ~ 32.19（第一行就选 A / 最后一行仍选 B 的人），所以取 ±60 留足余量，
-# 避免把极端被试截断成 ±10 而改变连续变量（只留 ±60 兜底防止无界）。
-R_MIN, R_MAX = -60.0, 60.0
+def crra_u(x, r):
+    """CRRA 效用 u(x) = (x^(1-r) - 1)/(1-r)，r=1 时为 ln x"""
+    if r == 1:
+        return x.ln()
+    t = 1 - r
+    return ((t * x.ln()).exp() - 1) / t
 
 
-def calc_r(x, y, w):
-    """由风险态度 MPL 切换点金额 w 反解 CRRA 系数 r
-
-    说明：原桌面版用 f(r)=0 二分，但当 |r| 较大时 x^(1-r) 会下溢为 0，
-    使 f 在远处恒为 0，被误判成根，结果所有被试都返回 25.0。
-    这里改为先做符号扫描定位唯一变号区间（f 单调递减），再在该区间内二分，
-    并对不可识别的极端选择截断到 [R_MIN, R_MAX]。
+def solve_r(w0, h, l):
+    """由等价点金额 w0 反解 CRRA 系数 r
+    返回 (Decimal|None, flag)，flag ∈ {"ok", "inf", "nofind"}
     """
-    if w is None or w <= 0:
-        return 0.0
-    expected = 0.75 * x + 0.25 * (x - y)
-    if abs(w - expected) < 1e-9:
-        return 0.0
+    H, W, L = Decimal(str(h)), Decimal(str(w0)), Decimal(str(l))
+    if W == L:
+        return None, "inf"
 
     def f(r):
-        """u(z)=(z^(1-r)-1)/(1-r) 时，0.75u(x)+0.25u(x-y)-u(w)
-        三个 -1/(1-r) 项相互抵消，可等价写成不含 -1 的稳定形式，避免大幅下溢"""
-        p = 1.0 - r
-        if abs(p) < 1e-12:
-            return 0.75 * math.log(x) + 0.25 * math.log(x - y) - math.log(w)
-        try:
-            return (0.75 * math.exp(p * math.log(x))
-                    + 0.25 * math.exp(p * math.log(x - y))
-                    - math.exp(p * math.log(w))) / p
-        except OverflowError:
-            return float("inf")
+        return P_SAFE * crra_u(H, r) + P_LOSS * crra_u(L, r) - crra_u(W, r)
 
-    n, step = 8000, (R_MAX - R_MIN) / 8000
-    f_lo = f(R_MIN)
-    prev_r, prev_v = R_MIN, f_lo
-    bracket = None
-    for i in range(1, n + 1):
-        r = R_MIN + step * i
-        v = f(r)
-        if prev_v > 0 and v <= 0:
-            bracket = (prev_r, r)
-            break
-        prev_r, prev_v = r, v
-
-    if bracket is None:
-        # f 单调递减：左端已为负说明根在区间左侧（极度偏好风险），反之为极厌恶风险
-        return R_MIN if f_lo < 0 else R_MAX
-
-    lo, hi = bracket
-    for _ in range(80):
-        mid = (lo + hi) / 2.0
+    lo, hi = Decimal(-60), Decimal(60)
+    fhi = f(hi)
+    guard = 0
+    while fhi >= 0 and guard < 60:
+        hi += 20
+        fhi = f(hi)
+        guard += 1
+    while fhi == 0 and guard < 120:
+        hi += 20
+        fhi = f(hi)
+        guard += 1
+    if not (f(lo) > 0 > fhi):
+        return None, "nofind"
+    for _ in range(150):
+        mid = (lo + hi) / 2
         if f(mid) > 0:
             lo = mid
         else:
             hi = mid
-        if hi - lo < 1e-6:
-            break
-    return (lo + hi) / 2.0
+    return (lo + hi) / 2, "ok"
 
 
-def calc_vplp(x, w, r, p=0.25):
-    """由 VPLP 任务切换点金额 w 和风险态度 r 反推 VPLP"""
-    if w is None or w <= 0 or x <= 0:
-        return None
-    try:
-        if abs(r - 1.0) < 1e-6:
-            inner = (math.log(w) - (1.0 - p) * math.log(x)) / p
-            return x - math.exp(inner)
-        inner = (w ** (1.0 - r) - (1.0 - p) * x ** (1.0 - r)) / p
-        if inner <= 0:
-            return None
-        return x - inner ** (1.0 / (1.0 - r))
-    except Exception:
-        return None
+def vplp_value(w0p, h, r):
+    """由隐私题等价点 w0′、高额 H 与风险系数 r 反解 VPLP（Decimal 口径）"""
+    H, W = Decimal(str(h)), Decimal(str(w0p))
+    t = 1 - r
+    if t == 0:
+        return H - ((W.ln() - P_SAFE * H.ln()) / P_LOSS).exp()
+    b = (W ** t - P_SAFE * H ** t) / P_LOSS
+    if b <= 0:
+        return H
+    return H - b ** (1 / t)
+
+
+def compute_r(w0, h, l):
+    """风险题：返回 (r|None, flag)，w0 缺失时 flag="nodata" """
+    if w0 is None:
+        return None, "nodata"
+    return solve_r(w0, h, l)
+
+
+def compute_vplp(w0p, w0_risk, h, r):
+    """隐私题：返回 (VPLP Decimal|None, note)。note 记录该值的特殊口径"""
+    if w0p is None:
+        return None, "隐私题未作答"
+    H = Decimal(str(h))
+    if r is None:
+        v = H - Decimal(str(w0p))
+        return v, f"风险题无有限 r，VPLP 按极限 H−w0′={v}"
+    if w0_risk is not None and Decimal(str(w0p)) == Decimal(str(w0_risk)):
+        v = H - H / 2
+        return v, f"恒等解（两题等价点相同）VPLP=H−H/2={v}"
+    return vplp_value(w0p, h, r), ""
+
+
+def r_to_cell(r, flag):
+    """r 入库存值：有限解给 4 位小数；"inf" 记 ∞（与离线脚本一致）；其余留空"""
+    if flag == "ok" and r is not None:
+        return round(float(r), 4)
+    if flag == "inf":
+        return "∞"
+    return ""
 
 
 def actual_pay(amount):
@@ -227,8 +246,10 @@ def init_state():
     ss.setdefault("demo", {})
     ss.setdefault("risk_choice", {})
     ss.setdefault("privacy_choice", {})
-    ss.setdefault("risk_r", {})
-    ss.setdefault("privacy_vplp", {})
+    ss.setdefault("risk_r", {})          # 现金题 r（Decimal 或 None）
+    ss.setdefault("risk_flag", {})       # ok / inf / nofind / nodata
+    ss.setdefault("privacy_vplp", {})    # 隐私题 VPLP（float，用于结算与入库）
+    ss.setdefault("notes", [])           # 计算口径标注（∞、恒等解等）
     ss.setdefault("total_payout", 0.0)
     ss.setdefault("settlements", [])
     ss.setdefault("result_text", "")
@@ -239,8 +260,8 @@ def init_state():
 
 def reset_all():
     for k in ["stage", "step", "demo", "risk_choice", "privacy_choice", "risk_r",
-              "privacy_vplp", "total_payout", "settlements", "result_text", "saved",
-              "sid", "push_status"]:
+              "risk_flag", "privacy_vplp", "notes", "total_payout", "settlements",
+              "result_text", "saved", "sid", "push_status"]:
         st.session_state.pop(k, None)
     init_state()
 
@@ -249,6 +270,8 @@ def reset_all():
 def build_record():
     ss = st.session_state
     detail = " | ".join(f"{n}:{p:.2f}" for n, p, _ in ss.settlements)
+    if ss.notes:
+        detail += " ｜ 标注：" + "；".join(ss.notes)
     return {
         "时间": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "被试编号": ss.sid,
@@ -265,9 +288,9 @@ def build_record():
         "学习数据_隐私转换行": ss.privacy_choice.get("learning", ""),
         "累计结算金额（实验币）": round(ss.total_payout, 2),
         "折算实际支付（元）": round(actual_pay(ss.total_payout), 4),
-        "现金风险1_r": round(ss.risk_r.get("risk1", 0.0), 4),
-        "现金风险2_r": round(ss.risk_r.get("risk2", 0.0), 4),
-        "现金风险3_r": round(ss.risk_r.get("risk3", 0.0), 4),
+        "现金风险1_r": r_to_cell(ss.risk_r.get("risk1"), ss.risk_flag.get("risk1")),
+        "现金风险2_r": r_to_cell(ss.risk_r.get("risk2"), ss.risk_flag.get("risk2")),
+        "现金风险3_r": r_to_cell(ss.risk_r.get("risk3"), ss.risk_flag.get("risk3")),
         "个人基础数据_VPLP": _fmt(ss.privacy_vplp.get("personal")),
         "奖惩数据_VPLP": _fmt(ss.privacy_vplp.get("rewards")),
         "学生管理数据_VPLP": _fmt(ss.privacy_vplp.get("management")),
@@ -588,18 +611,28 @@ def commit_task(kind, idx, choice_idx, cfg):
     if kind == "cash":
         ss.risk_choice[cfg["name"]] = choice_idx
         w = cfg["cash_list"][choice_idx]
-        r = calc_r(cfg["risk_pay"], cfg["loss"], w)
+        r, flag = compute_r(w, cfg["risk_pay"], cfg["loss"])
         ss.risk_r[cfg["name"]] = r
+        ss.risk_flag[cfg["name"]] = flag
+        if flag == "inf":
+            ss.notes.append(f"{cfg['name']} 转换点在最低档，r 无有限解（记 ∞）")
+        elif flag == "nofind":
+            ss.notes.append(f"{cfg['name']} r 无满足条件的解（转换点=首行最高额）")
         payout, detail = settle_cash(cfg, choice_idx)
         task_name = f"现金风险-{cfg['name']}"
     else:
         p = PRIVACY_LIST[idx]
         ss.privacy_choice[p["key"]] = choice_idx
         w = cfg["cash_list"][choice_idx]
-        r = ss.risk_r.get(cfg["name"], 0.0)
-        vplp = calc_vplp(cfg["risk_pay"], w, r, p=0.25)
-        ss.privacy_vplp[p["key"]] = vplp
-        payout, detail = settle_privacy(cfg, choice_idx, vplp)
+        r = ss.risk_r.get(cfg["name"])
+        r_idx = ss.risk_choice.get(cfg["name"])
+        w_risk = cfg["cash_list"][r_idx] if r_idx is not None else None
+        v, note = compute_vplp(w, w_risk, cfg["risk_pay"], r)
+        v_float = None if v is None else float(v)
+        ss.privacy_vplp[p["key"]] = v_float
+        if note:
+            ss.notes.append(f"{p['title']}：{note}")
+        payout, detail = settle_privacy(cfg, choice_idx, v_float)
         task_name = f"隐私VPLP-{p['title']}"
 
     ss.total_payout += payout
@@ -636,6 +669,18 @@ def page_result():
 def page_finish():
     ss = st.session_state
     st.progress(1.0, text=f"进度 {len(TASK_SEQ)} / {len(TASK_SEQ)}")
+
+    # 兜底校验：7 组任务必须都有转换行，缺任一组不写库（避免出现无法区分的空值）
+    missing = ([f"现金风险{i}" for i in (1, 2, 3) if f"risk{i}" not in ss.risk_choice]
+               + [p["title"] for p in PRIVACY_LIST if p["key"] not in ss.privacy_choice])
+    if missing:
+        st.error("以下任务尚未完成选择：" + "、".join(missing) + "，请返回补齐后再提交。")
+        if st.button("返回未完成的任务", type="primary", width="stretch"):
+            ss.step = min(ss.step, len(TASK_SEQ) - 1)
+            ss.stage = "task"
+            st.rerun()
+        return
+
     st.markdown("## 调查完成")
 
     detail_lines = "\n".join(f"- {name}：{payout:.2f} 元（实验币）" for name, payout, _ in ss.settlements)
