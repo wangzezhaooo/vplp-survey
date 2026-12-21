@@ -497,8 +497,8 @@ def page_tutorial():
     st.markdown(TUTORIAL_HTML, unsafe_allow_html=True)
     st.markdown(
         "**示例说明**：该参与者点击了第 3 行，表示这是他第一行愿意选 B 的行。\n\n"
-        "- → 第 0~2 行：选择安全方案A\n"
-        "- → 第 3~6 行：选择风险方案B（含第 3 行本身）\n\n"
+        "- → 第 0–2 行：选择安全方案A\n"
+        "- → 第 3–6 行：选择风险方案B（含第 3 行本身）\n\n"
         "计算时以该行的安全金额（示例中为 70 元）作为您的等价点。\n\n"
         "表格行号从 0 开始编号，与线下程序一致。\n\n"
         "接下来是一个**不计分、不影响报酬**的练习，用于确认您已掌握填表方法。"
@@ -550,8 +550,8 @@ def page_practice():
         st.info("还没选择。请在表格里点一行，或用下方下拉框选择行号。")
     else:
         total = len(PRACTICE_AMOUNTS)
-        a_part = "（无，全部为风险方案B）" if picked == 0 else f"第 0~{picked - 1} 行"
-        b_part = f"第 {picked}~{total - 1} 行"
+        a_part = "（无，全部为风险方案B）" if picked == 0 else f"第 0–{picked - 1} 行"
+        b_part = f"第 {picked}–{total - 1} 行"
         st.success(
             f"您点击了第 **{picked}** 行（第一行选B的行）。\n\n"
             f"- → **{a_part}**：将被视为选择【安全方案A】\n"
@@ -603,8 +603,8 @@ def page_task():
     picked = mpl_picker(amounts, [b_fn(a) for a in amounts], str(step))
 
     if picked is not None:
-        top = "（无，全部为B）" if picked == 0 else f"第 0~{picked - 1} 行"
-        st.info(f"当前选择：第 **{picked}** 行 —— {top} 选 A，第 {picked}~{len(amounts) - 1} 行选 B；"
+        top = "（无，全部为B）" if picked == 0 else f"第 0–{picked - 1} 行"
+        st.info(f"当前选择：第 **{picked}** 行 —— {top} 选 A，第 {picked}–{len(amounts) - 1} 行选 B；"
                 f"等价点取该行金额 **{amounts[picked]} 元**。")
 
     if st.button("提交本组选择", type="primary", width="stretch"):
