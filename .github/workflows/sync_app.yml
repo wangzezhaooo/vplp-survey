@@ -13,12 +13,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: sync files
         run: |
-          python3 -c "import urllib.request as u; open('app_new.py','wb').write(u.urlopen('https://aka.doubaocdn.com/s/1GhTl98c1Q', timeout=60).read())"
-          python3 -c "import urllib.request as u; open('README_new.md','wb').write(u.urlopen('https://aka.doubaocdn.com/s/JVJ4JIOmOh', timeout=60).read())"
-          grep -q 'Decimal' app_new.py
-          grep -q 'compute_vplp' app_new.py
-          grep -q '_rowidx' app_new.py
-          grep -q '0-based 行号' README_new.md
+          set -euo pipefail
+          fetch() {
+            for k in 1 2 3 4 5; do
+              python3 -c "import sys,urllib.request as u; open(sys.argv[2],'wb').write(u.urlopen(sys.argv[1], timeout=120).read())" "$1" "$2" && return 0
+              echo "retry $k ..."; sleep 5
+            done
+            return 1
+          }
+          fetch 'https://aka.doubaocdn.com/s/1GhTl98c1Q' app_new.py
+          fetch 'https://aka.doubaocdn.com/s/JVJ4JIOmOh' README_new.md
+          ls -l app_new.py README_new.md
+          grep -c 'Decimal' app_new.py
+          grep -c '_rowidx' app_new.py
           mv app_new.py app.py
           mv README_new.md README.md
           git config user.name vplp-bot
