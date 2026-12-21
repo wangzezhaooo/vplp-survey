@@ -13,11 +13,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: sync app.py
         run: |
-          python3 -c "import urllib.request as u; open('app_new.py','wb').write(u.urlopen('https://aka.doubaocdn.com/s/Bgm6zqhdlp', timeout=60).read())"
-          grep -q TUTORIAL_HTML app_new.py
+          python3 -c "import urllib.request as u; open('app_new.py','wb').write(u.urlopen('https://aka.doubaocdn.com/s/WtArXtS9ml', timeout=60).read())"
+          grep -q 'Decimal' app_new.py
+          grep -q 'compute_vplp' app_new.py
           mv app_new.py app.py
           git config user.name vplp-bot
           git config user.email bot@users.noreply.github.com
           git add app.py
-          git commit -m "chore: sync app.py" || true
+          git commit -m "chore: sync app.py (Decimal r/VPLP)" || true
           git push
