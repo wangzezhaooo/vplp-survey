@@ -550,7 +550,7 @@ def page_practice():
         st.info("还没选择。请在表格里点一行，或用下方下拉框选择行号。")
     else:
         total = len(PRACTICE_AMOUNTS)
-        a_part = "（无，全部为风险方案B）" if picked == 0 else f"第 0–{picked - 1} 行"
+        a_part = "没有行（该行以上为空）" if picked == 0 else f"第 0–{picked - 1} 行"
         b_part = f"第 {picked}–{total - 1} 行"
         st.success(
             f"您点击了第 **{picked}** 行（第一行选B的行）。\n\n"
@@ -603,8 +603,8 @@ def page_task():
     picked = mpl_picker(amounts, [b_fn(a) for a in amounts], str(step))
 
     if picked is not None:
-        top = "（无，全部为B）" if picked == 0 else f"第 0–{picked - 1} 行"
-        st.info(f"当前选择：第 **{picked}** 行 —— {top} 选 A，第 {picked}–{len(amounts) - 1} 行选 B；"
+        top = "该行以上为空" if picked == 0 else f"第 0–{picked - 1} 行选 A"
+        st.info(f"当前选择：第 **{picked}** 行 —— {top}，第 {picked}–{len(amounts) - 1} 行选 B；"
                 f"等价点取该行金额 **{amounts[picked]} 元**。")
 
     if st.button("提交本组选择", type="primary", width="stretch"):
