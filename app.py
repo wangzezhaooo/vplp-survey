@@ -206,14 +206,14 @@ def settle_cash(cfg, choice_idx):
     i = random.randrange(len(amounts))
     if i < choice_idx:
         payout = amounts[i]
-        detail = f"随机抽中第 {i + 1} 行。\n该行您选择安全方案A，获得 {payout} 元。"
+        detail = f"随机抽中第 {i} 行。\n该行您选择安全方案A，获得 {payout} 元。"
     else:
         if random.random() < 0.75:
             payout = cfg["risk_pay"]
-            detail = f"随机抽中第 {i + 1} 行。\n该行您选择风险方案B；未发生损失（75%），获得 {payout} 元。"
+            detail = f"随机抽中第 {i} 行。\n该行您选择风险方案B；未发生损失（75%），获得 {payout} 元。"
         else:
             payout = cfg["risk_pay"] - cfg["loss"]
-            detail = f"随机抽中第 {i + 1} 行。\n该行您选择风险方案B；发生损失（25%），获得 {payout} 元。"
+            detail = f"随机抽中第 {i} 行。\n该行您选择风险方案B；发生损失（25%），获得 {payout} 元。"
     return payout, detail
 
 
@@ -222,18 +222,18 @@ def settle_privacy(cfg, choice_idx, vplp):
     i = random.randrange(len(amounts))
     if i < choice_idx:
         payout = amounts[i]
-        detail = f"随机抽中第 {i + 1} 行。\n该行您选择安全方案A，获得 {payout} 元。"
+        detail = f"随机抽中第 {i} 行。\n该行您选择安全方案A，获得 {payout} 元。"
     else:
         if random.random() < 0.75:
             payout = cfg["risk_pay"]
-            detail = f"随机抽中第 {i + 1} 行。\n该行您选择风险方案B；未发生泄露（75%），获得 {payout} 元。"
+            detail = f"随机抽中第 {i} 行。\n该行您选择风险方案B；未发生泄露（75%），获得 {payout} 元。"
         else:
             if vplp is None:
                 vplp_used, note = cfg["loss"], "（公式未能正常反推，按该组参考损失值回退结算）"
             else:
                 vplp_used, note = vplp, ""
             payout = cfg["risk_pay"] - vplp_used
-            detail = (f"随机抽中第 {i + 1} 行。\n该行您选择风险方案B；发生泄露（25%），"
+            detail = (f"随机抽中第 {i} 行。\n该行您选择风险方案B；发生泄露（25%），"
                       f"按您该任务的等价认知推算 VPLP≈{vplp_used:.2f} 元，获得 {payout:.2f} 元。{note}")
     return payout, detail
 
@@ -279,13 +279,13 @@ def build_record():
         "年龄段": ss.demo.get("age", ""),
         "学历": ss.demo.get("edu", ""),
         "收入": ss.demo.get("income", ""),
-        "现金风险1_转换行": _row1(ss.risk_choice.get("risk1")),
-        "现金风险2_转换行": _row1(ss.risk_choice.get("risk2")),
-        "现金风险3_转换行": _row1(ss.risk_choice.get("risk3")),
-        "个人基础数据_隐私转换行": _row1(ss.privacy_choice.get("personal")),
-        "奖惩数据_隐私转换行": _row1(ss.privacy_choice.get("rewards")),
-        "学生管理数据_隐私转换行": _row1(ss.privacy_choice.get("management")),
-        "学习数据_隐私转换行": _row1(ss.privacy_choice.get("learning")),
+        "现金风险1_转换行": _rowidx(ss.risk_choice.get("risk1")),
+        "现金风险2_转换行": _rowidx(ss.risk_choice.get("risk2")),
+        "现金风险3_转换行": _rowidx(ss.risk_choice.get("risk3")),
+        "个人基础数据_隐私转换行": _rowidx(ss.privacy_choice.get("personal")),
+        "奖惩数据_隐私转换行": _rowidx(ss.privacy_choice.get("rewards")),
+        "学生管理数据_隐私转换行": _rowidx(ss.privacy_choice.get("management")),
+        "学习数据_隐私转换行": _rowidx(ss.privacy_choice.get("learning")),
         "累计结算金额（实验币）": round(ss.total_payout, 2),
         "折算实际支付（元）": round(actual_pay(ss.total_payout), 4),
         "现金风险1_r": r_to_cell(ss.risk_r.get("risk1"), ss.risk_flag.get("risk1")),
@@ -303,9 +303,9 @@ def _fmt(v):
     return "" if v is None else round(v, 4)
 
 
-def _row1(idx):
-    """内部 0-based 下标 → 入库用 1-based 行号（与 Excel 导出行号一致）"""
-    return "" if idx is None else idx + 1
+def _rowidx(idx):
+    """入库行号：与原 tkinter 程序、表格「行号」列一致，从 0 开始编号"""
+    return "" if idx is None else idx
 
 
 def save_local(record):
@@ -467,13 +467,13 @@ TUTORIAL_HTML = """
     </tr>
   </thead>
   <tbody>
-    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">1</td><td style="padding:7px;text-align:center;">获得 100 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
-    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">2</td><td style="padding:7px;text-align:center;">获得 90 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
-    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">3</td><td style="padding:7px;text-align:center;">获得 80 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
-    <tr style="background:#fff3cd;font-weight:600;"><td style="padding:7px;text-align:center;">4</td><td style="padding:7px;text-align:center;">获得 70 元</td><td style="padding:7px;text-align:center;">👈 第一行选B</td><td style="padding:7px;text-align:center;color:#666;font-weight:400;">获得 100 元，25% 概率损失 50 元</td></tr>
-    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">5</td><td style="padding:7px;text-align:center;">获得 60 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
-    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">6</td><td style="padding:7px;text-align:center;">获得 50 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
-    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">7</td><td style="padding:7px;text-align:center;">获得 40 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">0</td><td style="padding:7px;text-align:center;">获得 100 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">1</td><td style="padding:7px;text-align:center;">获得 90 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#e6f4ea;"><td style="padding:7px;text-align:center;">2</td><td style="padding:7px;text-align:center;">获得 80 元</td><td style="padding:7px;text-align:center;">✅ 安全A</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fff3cd;font-weight:600;"><td style="padding:7px;text-align:center;">3</td><td style="padding:7px;text-align:center;">获得 70 元</td><td style="padding:7px;text-align:center;">👈 第一行选B</td><td style="padding:7px;text-align:center;color:#666;font-weight:400;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">4</td><td style="padding:7px;text-align:center;">获得 60 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">5</td><td style="padding:7px;text-align:center;">获得 50 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
+    <tr style="background:#fdecea;"><td style="padding:7px;text-align:center;">6</td><td style="padding:7px;text-align:center;">获得 40 元</td><td style="padding:7px;text-align:center;">❌ 风险B</td><td style="padding:7px;text-align:center;color:#666;">获得 100 元，25% 概率损失 50 元</td></tr>
   </tbody>
 </table>
 </div>
@@ -496,10 +496,11 @@ def page_tutorial():
     )
     st.markdown(TUTORIAL_HTML, unsafe_allow_html=True)
     st.markdown(
-        "**示例说明**：该参与者点击了第 4 行，表示这是他第一行愿意选 B 的行。\n\n"
-        "- → 第 1~3 行：选择安全方案A\n"
-        "- → 第 4~7 行：选择风险方案B（含第 4 行本身）\n\n"
+        "**示例说明**：该参与者点击了第 3 行，表示这是他第一行愿意选 B 的行。\n\n"
+        "- → 第 0~2 行：选择安全方案A\n"
+        "- → 第 3~6 行：选择风险方案B（含第 3 行本身）\n\n"
         "计算时以该行的安全金额（示例中为 70 元）作为您的等价点。\n\n"
+        "表格行号从 0 开始编号，与线下程序一致。\n\n"
         "接下来是一个**不计分、不影响报酬**的练习，用于确认您已掌握填表方法。"
     )
     if st.button("开始练习", type="primary", width="stretch"):
@@ -513,9 +514,10 @@ PRACTICE_B = "获得 100 元，25% 概率损失 50 元"
 
 
 def mpl_picker(amounts, b_texts, key):
-    """多级价格表：表格点选 + 下拉框双通道，返回选中行下标或 None"""
+    """多级价格表：表格点选 + 下拉框双通道，返回选中行下标或 None
+    行号与原 tkinter 程序一致，从 0 开始编号，入库的「转换行」就是该行号本身"""
     table = pd.DataFrame({
-        "行号": list(range(1, len(amounts) + 1)),
+        "行号": list(range(len(amounts))),
         "安全方案A": [f"获得 {a} 元" for a in amounts],
         "风险方案B": b_texts,
     })
@@ -527,11 +529,11 @@ def mpl_picker(amounts, b_texts, key):
     picked = event.selection.rows[0] if event.selection.rows else None
     sel = st.selectbox(
         "或在此直接选择转变行（手机端点不动表格时用这个）",
-        list(range(1, len(amounts) + 1)), index=None, key=f"sel_{key}",
-        placeholder="点击表格 或 在此选择第几行",
+        list(range(len(amounts))), index=None, key=f"sel_{key}",
+        placeholder="点击表格 或 在此选择行号",
     )
-    if sel:
-        picked = sel - 1
+    if sel is not None:
+        picked = sel
     return picked
 
 
@@ -545,13 +547,13 @@ def page_practice():
     picked = mpl_picker(PRACTICE_AMOUNTS, [PRACTICE_B] * len(PRACTICE_AMOUNTS), "practice")
 
     if picked is None:
-        st.info("还没选择。请在表格里点一行，或用下方下拉框选择第几行。")
+        st.info("还没选择。请在表格里点一行，或用下方下拉框选择行号。")
     else:
         total = len(PRACTICE_AMOUNTS)
-        a_part = "（无，全部为风险方案B）" if picked == 0 else f"第 1~{picked} 行"
-        b_part = f"第 {picked + 1}~{total} 行"
+        a_part = "（无，全部为风险方案B）" if picked == 0 else f"第 0~{picked - 1} 行"
+        b_part = f"第 {picked}~{total - 1} 行"
         st.success(
-            f"您点击了第 **{picked + 1}** 行（第一行选B的行）。\n\n"
+            f"您点击了第 **{picked}** 行（第一行选B的行）。\n\n"
             f"- → **{a_part}**：将被视为选择【安全方案A】\n"
             f"- → **{b_part}**：将被视为选择【风险方案B】\n\n"
             f"等价点取该行的安全金额 **{PRACTICE_AMOUNTS[picked]} 元**。\n\n"
@@ -601,8 +603,8 @@ def page_task():
     picked = mpl_picker(amounts, [b_fn(a) for a in amounts], str(step))
 
     if picked is not None:
-        top = "（无，全部为B）" if picked == 0 else f"第 1~{picked} 行"
-        st.info(f"当前选择：第 **{picked + 1}** 行 —— {top} 选 A，第 {picked + 1}~{len(amounts)} 行选 B；"
+        top = "（无，全部为B）" if picked == 0 else f"第 0~{picked - 1} 行"
+        st.info(f"当前选择：第 **{picked}** 行 —— {top} 选 A，第 {picked}~{len(amounts) - 1} 行选 B；"
                 f"等价点取该行金额 **{amounts[picked]} 元**。")
 
     if st.button("提交本组选择", type="primary", width="stretch"):
