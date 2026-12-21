@@ -21,15 +21,15 @@ jobs:
             done
             return 1
           }
-          fetch 'https://aka.doubaocdn.com/s/1GhTl98c1Q' app_new.py
+          fetch 'https://aka.doubaocdn.com/s/PTzVhEhnGt' app_new.py
           fetch 'https://aka.doubaocdn.com/s/JVJ4JIOmOh' README_new.md
           ls -l app_new.py README_new.md
           grep -c 'Decimal' app_new.py
-          grep -c '_rowidx' app_new.py
+          grep -c '0–2 行' app_new.py
           mv app_new.py app.py
           mv README_new.md README.md
           git config user.name vplp-bot
           git config user.email bot@users.noreply.github.com
           git add app.py README.md
-          git commit -m "fix: row number 0-based, firstB equivalence point" || true
+          git commit -m "fix: replace tilde ranges in markdown texts" || true
           git push
